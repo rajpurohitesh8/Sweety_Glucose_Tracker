@@ -1,4 +1,4 @@
-const pool = require('../config/db')
+const { query, isUniqueConstraintError } = require('../config/db')
 const { validateReading } = require('../utils/validation')
 
 function sendValidationError(res, message) {
@@ -10,7 +10,7 @@ function duplicateMessage(timeSlot) {
 }
 
 function handleUniqueViolation(error, res, timeSlot) {
-  if (error.code === '23505' && error.constraint === 'readings_user_id_reading_date_time_slot_key') {
+  if (isUniqueConstraintError(error, 'readings.user_id, readings.reading_date, readings.time_slot')) {
     return sendValidationError(res, duplicateMessage(timeSlot))
   }
   return null
@@ -18,11 +18,11 @@ function handleUniqueViolation(error, res, timeSlot) {
 
 async function getReadings(req, res, next) {
   try {
-    const { rows } = await pool.query(
-      `SELECT id, user_id, reading_date::text AS reading_date, time_slot,
+    const { rows } = query(
+      `SELECT id, user_id, reading_date, time_slot,
               glucose_value, created_at
        FROM readings
-       WHERE user_id = $1
+       WHERE user_id = ?
        ORDER BY reading_date DESC, created_at DESC`,
       [req.user.id],
     )
@@ -36,30 +36,30 @@ async function checkDateLimits(userId, readingDate, timeSlot, excludedId) {
   const duplicateParameters = [userId, readingDate, timeSlot]
   let duplicateSql = `SELECT 1
                       FROM readings
-                      WHERE user_id = $1
-                        AND reading_date = $2
-                        AND time_slot = $3`
+                      WHERE user_id = ?
+                        AND reading_date = ?
+                        AND time_slot = ?`
   if (excludedId !== undefined) {
-    duplicateSql += ' AND id <> $4'
+    duplicateSql += ' AND id <> ?'
     duplicateParameters.push(excludedId)
   }
 
-  const duplicate = await pool.query(duplicateSql, duplicateParameters)
+  const duplicate = query(duplicateSql, duplicateParameters)
   if (duplicate.rowCount > 0) {
     return duplicateMessage(timeSlot)
   }
 
   const countParameters = [userId, readingDate]
-  let countSql = `SELECT COUNT(*)::int AS count
+  let countSql = `SELECT COUNT(*) AS count
                   FROM readings
-                  WHERE user_id = $1
-                    AND reading_date = $2`
+                  WHERE user_id = ?
+                    AND reading_date = ?`
   if (excludedId !== undefined) {
-    countSql += ' AND id <> $3'
+    countSql += ' AND id <> ?'
     countParameters.push(excludedId)
   }
 
-  const count = await pool.query(countSql, countParameters)
+  const count = query(countSql, countParameters)
   if (count.rows[0].count >= 4) {
     return 'You can add only 4 readings per day.'
   }
@@ -84,10 +84,10 @@ async function createReading(req, res, next) {
       return sendValidationError(res, limitError)
     }
 
-    const { rows } = await pool.query(
+    const { rows } = query(
       `INSERT INTO readings (user_id, reading_date, time_slot, glucose_value)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, user_id, reading_date::text AS reading_date, time_slot,
+       VALUES (?, ?, ?, ?)
+       RETURNING id, user_id, reading_date, time_slot,
                  glucose_value, created_at`,
       [req.user.id, reading.reading_date, reading.time_slot, Number(reading.glucose_value)],
     )
@@ -109,8 +109,8 @@ async function updateReading(req, res, next) {
   }
 
   try {
-    const existing = await pool.query(
-      'SELECT id FROM readings WHERE id = $1 AND user_id = $2',
+    const existing = query(
+      'SELECT id FROM readings WHERE id = ? AND user_id = ?',
       [req.params.id, req.user.id],
     )
     if (existing.rowCount === 0) {
@@ -127,11 +127,11 @@ async function updateReading(req, res, next) {
       return sendValidationError(res, limitError)
     }
 
-    const { rows } = await pool.query(
+    const { rows } = query(
       `UPDATE readings
-       SET reading_date = $1, time_slot = $2, glucose_value = $3
-       WHERE id = $4 AND user_id = $5
-       RETURNING id, user_id, reading_date::text AS reading_date, time_slot,
+       SET reading_date = ?, time_slot = ?, glucose_value = ?
+       WHERE id = ? AND user_id = ?
+       RETURNING id, user_id, reading_date, time_slot,
                  glucose_value, created_at`,
       [
         reading.reading_date,
@@ -156,8 +156,8 @@ async function updateReading(req, res, next) {
 
 async function deleteReading(req, res, next) {
   try {
-    const result = await pool.query(
-      'DELETE FROM readings WHERE id = $1 AND user_id = $2',
+    const result = query(
+      'DELETE FROM readings WHERE id = ? AND user_id = ?',
       [req.params.id, req.user.id],
     )
     if (result.rowCount === 0) {
