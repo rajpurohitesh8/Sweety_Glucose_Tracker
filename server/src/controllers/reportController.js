@@ -1,4 +1,4 @@
-const pool = require('../config/db')
+const { query } = require('../config/db')
 const { isValidDateString, todayAsDateString } = require('../utils/validation')
 
 function formatDate(value) {
@@ -30,15 +30,15 @@ function formatStats(row) {
 }
 
 async function getStats(userId, start, end) {
-  const { rows } = await pool.query(
-    `SELECT COUNT(*)::int AS count,
+  const { rows } = query(
+    `SELECT COUNT(*) AS count,
             MAX(glucose_value) AS highest,
             MIN(glucose_value) AS lowest,
             ROUND(AVG(glucose_value), 1) AS average
      FROM readings
-     WHERE user_id = $1
-       AND reading_date >= $2
-       AND reading_date <= $3`,
+     WHERE user_id = ?
+       AND reading_date >= ?
+       AND reading_date <= ?`,
     [userId, start, end],
   )
 
@@ -46,12 +46,12 @@ async function getStats(userId, start, end) {
 }
 
 async function getDailyReadings(userId, selectedDate) {
-  const { rows } = await pool.query(
-    `SELECT id, user_id, reading_date::text AS reading_date, time_slot,
+  const { rows } = query(
+    `SELECT id, user_id, reading_date, time_slot,
             glucose_value, created_at
      FROM readings
-     WHERE user_id = $1
-       AND reading_date = $2
+     WHERE user_id = ?
+       AND reading_date = ?
      ORDER BY CASE time_slot
                 WHEN 'Morning (fasting)' THEN 1
                 WHEN 'After breakfast' THEN 2

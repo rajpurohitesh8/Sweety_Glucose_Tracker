@@ -1,6 +1,6 @@
 const bcrypt = require('bcrypt')
 const jwt = require('jsonwebtoken')
-const pool = require('../config/db')
+const { query, isUniqueConstraintError } = require('../config/db')
 
 const SALT_ROUNDS = 10
 const TOKEN_EXPIRY = '7d'
@@ -60,9 +60,9 @@ async function register(req, res, next) {
 
   try {
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS)
-    const { rows } = await pool.query(
+    const { rows } = query(
       `INSERT INTO users (name, email, password_hash)
-       VALUES ($1, $2, $3)
+       VALUES (?, ?, ?)
        RETURNING id, name, email`,
       [name.trim(), normalizedEmail, passwordHash],
     )
@@ -73,7 +73,7 @@ async function register(req, res, next) {
       user: publicUser(user),
     })
   } catch (error) {
-    if (error.code === '23505') {
+    if (isUniqueConstraintError(error)) {
       return res.status(409).json({ message: 'An account with this email already exists.' })
     }
     return next(error)
@@ -100,10 +100,10 @@ async function login(req, res, next) {
   }
 
   try {
-    const { rows } = await pool.query(
+    const { rows } = query(
       `SELECT id, name, email, password_hash
        FROM users
-       WHERE email = $1`,
+       WHERE email = ?`,
       [email.trim().toLowerCase()],
     )
     const user = rows[0]

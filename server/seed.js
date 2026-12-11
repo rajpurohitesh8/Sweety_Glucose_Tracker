@@ -1,7 +1,7 @@
 require('dotenv').config()
 
 const bcrypt = require('bcrypt')
-const pool = require('./src/config/db')
+const { query, exec, close } = require('./src/config/db')
 const { TIME_SLOTS } = require('./src/utils/validation')
 
 const DEMO_EMAIL = 'demo@sweety.app'
@@ -63,34 +63,32 @@ function buildReadings() {
 }
 
 async function seed() {
-  const client = await pool.connect()
   try {
-    await client.query('BEGIN')
-    await client.query('DELETE FROM users WHERE email = $1', [DEMO_EMAIL])
+    exec('BEGIN')
+    query('DELETE FROM users WHERE email = ?', [DEMO_EMAIL])
     const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10)
-    const { rows } = await client.query(
+    const { rows } = query(
       `INSERT INTO users (name, email, password_hash)
-       VALUES ($1, $2, $3)
+       VALUES (?, ?, ?)
        RETURNING id`,
       ['Demo User', DEMO_EMAIL, passwordHash],
     )
 
     const readings = buildReadings()
     for (const reading of readings) {
-      await client.query(
+      query(
         `INSERT INTO readings (user_id, reading_date, time_slot, glucose_value)
-         VALUES ($1, $2, $3, $4)`,
+         VALUES (?, ?, ?, ?)`,
         [rows[0].id, reading.readingDate, reading.timeSlot, reading.glucoseValue],
       )
     }
-    await client.query('COMMIT')
+    exec('COMMIT')
     console.log(`Seeded demo@sweety.app with ${readings.length} glucose readings.`)
   } catch (error) {
-    await client.query('ROLLBACK')
+    exec('ROLLBACK')
     throw error
   } finally {
-    client.release()
-    await pool.end()
+    close()
   }
 }
 

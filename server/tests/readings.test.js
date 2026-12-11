@@ -2,7 +2,7 @@ process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret'
 
 const request = require('supertest')
 const app = require('../src/app')
-const pool = require('../src/config/db')
+const { query, close } = require('../src/config/db')
 
 function localDateString(date) {
   const year = date.getFullYear()
@@ -39,8 +39,8 @@ describe('readings and reports API', () => {
   })
 
   afterAll(async () => {
-    await pool.query('DELETE FROM users WHERE email = ANY($1)', [[userA.email, userB.email]])
-    await pool.end()
+    query('DELETE FROM users WHERE email IN (?, ?)', [userA.email, userB.email])
+    close()
   })
 
   test('logs in a registered user', async () => {
