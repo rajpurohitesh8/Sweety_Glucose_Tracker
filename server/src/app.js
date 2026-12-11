@@ -27,6 +27,10 @@ app.use('/api/auth', authRoutes)
 app.use('/api/readings', readingRoutes)
 app.use('/api/reports', reportRoutes)
 
+app.get('/', (_req, res) => {
+  res.json({ status: 'ok', service: 'Sweety Glucose Tracker API' })
+})
+
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok' })
 })

@@ -26,3 +26,17 @@ The API is available at `http://localhost:5000`; `GET /health` is a liveness che
 ## Demo data
 
 Run `npm run seed` from `server/` only against a development database. It deletes and recreates the `demo@sweety.app` account and its sample readings. The demo password is `Demo@1234`; do not use this seeded account in production.
+
+## Notes
+
+### Assumptions
+- Dates are stored and compared as `YYYY-MM-DD` strings; future-date validation compares against the server's current local date.
+- Each user can log up to 4 readings per day—one for each slot (`Morning (fasting)`, `After breakfast`, `After lunch`, `After dinner`)—enforced by both API validation and a PostgreSQL unique constraint.
+- Glucose readings are whole numbers (`INTEGER`) between `40` and `600` mg/dl.
+- Authentication uses JWT bearer tokens (`7d` expiry), and all `/api/readings` and `/api/reports` queries are scoped to the logged-in user.
+
+### What I'd improve with more time
+- Add pagination (`?page=1&limit=20`) on `GET /api/readings` and a monthly trend chart on the dashboard.
+- Add frontend unit/integration tests using React Testing Library for the reading form and report cards.
+- Add a `docker-compose.yml` so PostgreSQL, the Express API, and the Vite client start with a single command.
+- Support explicit user timezones for "today" checks and daily report boundaries.
